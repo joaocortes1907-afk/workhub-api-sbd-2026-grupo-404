@@ -1,0 +1,26 @@
+@baseUrl = http://localhost:3000
+
+### 1. Verificar se a API está ativa
+GET {{baseUrl}}/health
+
+### 2. Listar unidades e confirmar acesso ao banco
+GET {{baseUrl}}/unidades
+
+### 3. Listar salas
+GET {{baseUrl}}/salas
+
+### 4. Consultar salas disponíveis no período
+GET {{baseUrl}}/salas/disponiveis?inicio=2032-06-15%2014:00:00&fim=2032-06-15%2015:30:00&capacidade=2
+
+### 5. Criar reserva (repetições usam a mesma chave idempotente)
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Idempotency-Key: ide-demo-grupo-404-reserva-01
+
+{
+  "sala_id": 1,
+  "cliente_id": 1,
+  "data_inicio": "2032-06-15 14:00:00",
+  "data_fim": "2032-06-15 15:30:00",
+  "qtd_participantes": 2
+}
