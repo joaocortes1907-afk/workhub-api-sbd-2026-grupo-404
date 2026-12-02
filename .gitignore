@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+!.env.example
+workhub-api-entrega.zip
+npm-debug.log*
+.DS_Store
