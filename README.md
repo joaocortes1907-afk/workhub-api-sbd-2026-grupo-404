@@ -1,76 +1,90 @@
-# WorkHub API
+# WorkHub API — Reserva de Espaços em Coworking (Case 01)
 
-API de reservas de salas de coworking, desenvolvida como atividade acadêmica de Banco de Dados I com **FastAPI** e **MySQL 8.4**.
+API REST desenvolvida com **FastAPI**, **SQLAlchemy (async)** e **MySQL 8.4** para gestão de unidades físicas, salas de reunião, clientes e reservas da **WorkHub**, garantindo consistência transacional sob alta concorrência, integridade referencial no SGBD e idempotência nas operações de agendamento.
 
-## Modelagem e Documentação Técnica
+---
 
-A modelagem conceitual (Modelo Entidade-Relacionamento / diagrama compatível com Draw.io), o Modelo Relacional e a justificativa técnica detalhada das decisões de persistência, transações e concorrência estão documentados em:
+## Documentação de Arquitetura, Modelagem e Persistência
 
-* 📄 **[Modelagem de Dados e Justificativa Técnica](https://www.google.com/search?q=docs/MODELAGEM_E_JUSTIFICATIVA.md)**
+Toda a fundamentação conceitual, lógica e física exigida pela avaliação encontra-se documentada e alinhada ao esquema do banco de dados:
 
-## Executar
+* **Modelo ER (Mermaid / Draw.io), Modelo Relacional e Justificativa Técnica:** [`docs/MODELAGEM_E_JUSTIFICATIVA.md`](docs/MODELAGEM_E_JUSTIFICATIVA.md)
+* **Script DDL Completo (Criação de Tabelas, Chaves, `CHECK` e Índices):** [`mysql/init/01-schema.sql`](mysql/init/01-schema.sql)
+* **Script DML de Inicialização / Demonstração (Seed Idempotente):** [`mysql/init/02-seed.sql`](mysql/init/02-seed.sql)
+* **Código-fonte da API (FastAPI + SQLAlchemy Async):** [`app/`](app/)
+* **Infraestrutura Containerizada:** [`Dockerfile`](Dockerfile) e [`docker-compose.yml`](docker-compose.yml)
+* **Collection de Testes (Insomnia):** [`insomnia/WorkHub_Insomnia_Collection.json`](insomnia/WorkHub_Insomnia_Collection.json)
+* **Teste Automatizado de Concorrência e Idempotência:** [`tests/concurrency.py`](tests/concurrency.py)
 
-Requisitos: Docker Desktop com Docker Compose instalado e em execução. Na raiz do repositório, rode:
+---
 
-```sh
+## Como Executar
+
+### Pré-requisitos
+* **Docker** e **Docker Compose** instalados.
+
+### Subindo a Aplicação (API + MySQL)
+Na raiz do repositório, execute apenas:
+
+```bash
 docker compose up
-
 ```
 
-O Compose constrói a imagem da API, inicia o MySQL, espera o banco ficar saudável e executa os scripts SQL de criação e seed na primeira inicialização. Não é necessário instalar Python, criar `.env` ou preparar o banco manualmente.
+Esse comando realiza automaticamente:
+1. A inicialização do contêiner **MySQL 8.4** na porta `3307` do host (`3306` interna), executando `01-schema.sql` e `02-seed.sql` na primeira inicialização para criar a estrutura e popular os dados de demonstração.
+2. A espera pelo *healthcheck* do banco de dados.
+3. A inicialização da **API FastAPI** na porta `8000`.
 
-* API: [http://localhost:8000](http://localhost:8000)
-* Swagger interativo: [http://localhost:8000/docs](http://localhost:8000/docs)
-* OpenAPI JSON: [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json)
-* Health check (inclui conexão ao banco): [http://localhost:8000/health](http://localhost:8000/health)
-* MySQL no host para clientes como Workbench: `localhost:3307` (dentro do Compose, a API usa `db:3306`)
+### Endpoints Principais de Verificação
+* **Documentação Interativa (Swagger UI):** `http://localhost:8000/docs`
+* **Healthcheck (API + Banco):** `http://localhost:8000/health`
 
-Para parar os serviços, pressione `Ctrl+C`. Para iniciar em segundo plano, use `docker compose up -d`; para parar, `docker compose down`. Os dados ficam no volume `workhub_mysql_data`. Para apagar o banco e recriar os dados de exemplo do zero, use `docker compose down -v`.
+---
 
-As credenciais do Compose são valores locais de demonstração e podem ser alteradas no `docker-compose.yml` antes de subir os serviços. Não use esses valores em produção.
+## Rotas Implementadas
 
-## Rotas
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Verifica disponibilidade da API e conexão com o MySQL |
+| `POST` | `/unidades` | Cadastra uma nova unidade física |
+| `GET` | `/unidades` | Lista unidades (filtros opcionais: `cidade`, `ativa`) |
+| `GET` | `/unidades/{id}` | Consulta detalhes de uma unidade |
+| `PATCH` | `/unidades/{id}` | Atualiza dados ou ativa/desativa uma unidade |
+| `POST` | `/salas` | Cadastra uma sala vinculada a uma unidade |
+| `GET` | `/salas` | Lista salas (filtros: `unidade_id`, `situacao`, `capacidade_min`) |
+| `GET` | `/salas/disponiveis` | Lista salas disponíveis para um intervalo (`data_inicio`, `data_fim`, `capacidade_min`, `unidade_id`) |
+| `GET` | `/salas/{id}` | Consulta detalhes de uma sala |
+| `PATCH` | `/salas/{id}` | Atualiza capacidade, situação (`DISPONIVEL`/`INDISPONIVEL`) ou dados da sala |
+| `GET` | `/salas/{id}/reservas` | Lista reservas de uma sala em um período |
+| `POST` | `/clientes` | Cadastra um novo cliente |
+| `GET` | `/clientes` | Lista clientes cadastrados |
+| `GET` | `/clientes/{id}` | Consulta detalhes de um cliente |
+| `PATCH` | `/clientes/{id}` | Atualiza dados cadastrais do cliente |
+| `GET` | `/clientes/{id}/reservas` | Lista reservas de um cliente específico |
+| `POST` | `/reservas` | Cria uma reserva (exige cabeçalho `Idempotency-Key`) |
+| `GET` | `/reservas` | Lista reservas com filtros (`sala_id`, `cliente_id`, `status`, `data_inicio`, `data_fim`) |
+| `GET` | `/reservas/{id}` | Consulta uma reserva específica |
+| `PATCH` | `/reservas/{id}` | Atualiza horário, sala, participantes ou status (`REALIZADA`/`CANCELADA`) |
+| `POST` | `/reservas/{id}/cancelar` | Cancela uma reserva ativa, liberando o horário |
+| `GET` | `/relatorios/utilizacao-salas` | Apresenta, por sala, a quantidade de reservas `REALIZADA` no período |
 
-As respostas de erro usam `detail`; recursos com referências ainda existentes não podem ser excluídos e retornam `409`.
+---
 
-| Método | Caminho | Ação |
-| --- | --- | --- |
-| GET | `/health` | Confere API e banco |
-| POST, GET | `/unidades` | Cadastra e lista unidades |
-| GET, PATCH, DELETE | `/unidades/{id}` | Consulta, atualiza ou exclui unidade |
-| POST, GET | `/salas` | Cadastra e lista salas |
-| GET | `/salas/disponiveis?inicio=...&fim=...&capacidade=...` | Consulta salas livres no período |
-| GET | `/salas/{id}` | Consulta sala |
-| PATCH, DELETE | `/salas/{id}` | Atualiza ou exclui sala |
-| GET | `/salas/{id}/reservas?inicio=...&fim=...` | Lista reservas da sala; período opcional |
-| POST, GET | `/clientes` | Cadastra e lista clientes |
-| GET | `/clientes/{id}` | Consulta cliente |
-| PATCH, DELETE | `/clientes/{id}` | Atualiza ou exclui cliente |
-| GET | `/clientes/{id}/reservas` | Lista reservas do cliente |
-| POST, GET | `/reservas` | Cria reserva (exige `Idempotency-Key`) e lista reservas |
-| GET | `/reservas/{id}` | Consulta detalhes com sala, unidade e cliente |
-| PATCH | `/reservas/{id}` | Atualiza dados da reserva |
-| PATCH | `/reservas/{id}/cancelar` | Cancela reserva agendada |
-| DELETE | `/reservas/{id}` | Exclui reserva |
-| GET | `/relatorios/utilizacao-salas?inicio=...&fim=...` | Relatório de reservas realizadas por sala |
+## Testes e Validação
 
-Reservas `AGENDADA` e `REALIZADA` bloqueiam períodos sobrepostos. A criação usa uma transação com bloqueio pessimista da sala, valida capacidade e idempotência. Repetir a mesma chave retorna a reserva existente com `200`; uma nova reserva é criada com `201`.
+### 1. Collection do Insomnia
+1. Abra o **Insomnia**.
+2. Importe o arquivo `insomnia/WorkHub_Insomnia_Collection.json`.
+3. Execute as pastas na ordem sugerida (`00 - Health`, `01 - Unidades`, `02 - Salas`, `03 - Clientes`, `04 - Reservas`, `05 - Relatórios`) para validar cadastros, idempotência, conflitos de horário (`409`), cancelamentos e relatórios.
 
-## Collection do Insomnia
+### 2. Teste Automatizado de Concorrência e Idempotência
+Com a aplicação em execução (`docker compose up`), execute em outro terminal (utiliza apenas biblioteca padrão do Python 3):
 
-Importe `insomnia/WorkHub_Insomnia_Collection.json` no Insomnia. A collection contém as rotas da API organizadas por recurso e usa `http://localhost:8000` como base. Para executar o POST de reserva, envie o header `Idempotency-Key`. Também há cinco chamadas de demonstração compatíveis com a extensão REST Client do VS Code em `tests/workhub.http`.
-
-## Concorrência
-
-Com `docker compose up` ativo, o script padrão de biblioteca do Python verifica dez criações simultâneas para a mesma sala e horário:
-
-```sh
+```bash
 python tests/concurrency.py
-
 ```
 
-O resultado esperado é uma criação (`201`), nove conflitos (`409`) e uma repetição idempotente (`200`). O script grava duas reservas de demonstração no banco.
-
-## Scripts do banco
-
-`database/schema.sql` cria as tabelas, índices, constraints e relacionamentos. `database/seed.sql` insere duas unidades, quatro salas, três clientes e reservas com status `REALIZADA`, `AGENDADA` e `CANCELADA`. O container MySQL executa ambos automaticamente na primeira inicialização do volume.
+O script dispara **10 requisições simultâneas** para a mesma sala e mesmo horário e valida que:
+* Apenas **1 reserva** é confirmada (`HTTP 201 Created`);
+* As **9 requisições concorrentes** são bloqueadas por conflito (`HTTP 409 Conflict`);
+* O reenvio da requisição vencedora com a mesma `Idempotency-Key` retorna a mesma reserva sem duplicidade (`HTTP 200 OK`).
