@@ -1,4 +1,3 @@
-```markdown
 # WorkHub API
 
 API de reservas de salas de coworking, desenvolvida como atividade acadêmica de Banco de Dados I com **FastAPI** e **MySQL 8.4**.
@@ -7,7 +6,7 @@ API de reservas de salas de coworking, desenvolvida como atividade acadêmica de
 
 A modelagem conceitual (Modelo Entidade-Relacionamento / diagrama compatível com Draw.io), o Modelo Relacional e a justificativa técnica detalhada das decisões de persistência, transações e concorrência estão documentados em:
 
-- 📄 **[Modelagem de Dados e Justificativa Técnica](docs/MODELAGEM_E_JUSTIFICATIVA.md)**
+* 📄 **[Modelagem de Dados e Justificativa Técnica](https://www.google.com/search?q=docs/MODELAGEM_E_JUSTIFICATIVA.md)**
 
 ## Executar
 
@@ -75,7 +74,3 @@ O resultado esperado é uma criação (`201`), nove conflitos (`409`) e uma repe
 ## Scripts do banco
 
 `database/schema.sql` cria as tabelas, índices, constraints e relacionamentos. `database/seed.sql` insere duas unidades, quatro salas, três clientes e reservas com status `REALIZADA`, `AGENDADA` e `CANCELADA`. O container MySQL executa ambos automaticamente na primeira inicialização do volume.
-
-```[cite: 6]
-
-```
