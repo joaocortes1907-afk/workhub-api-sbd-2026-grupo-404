@@ -1,6 +1,15 @@
+Aqui está o conteúdo completo do novo `README.md` pronto para você substituir no seu repositório. Todas as informações, instruções e tabelas originais foram mantidas intactas, com a adição apenas da seção apontando para o documento `docs/MODELAGEM_E_JUSTIFICATIVA.md`:
+
+```markdown
 # WorkHub API
 
 API de reservas de salas de coworking, desenvolvida como atividade acadêmica de Banco de Dados I com **FastAPI** e **MySQL 8.4**.
+
+## Modelagem e Documentação Técnica
+
+A modelagem conceitual (Modelo Entidade-Relacionamento / diagrama compatível com Draw.io), o Modelo Relacional e a justificativa técnica detalhada das decisões de persistência, transações e concorrência estão documentados em:
+
+- 📄 **[Modelagem de Dados e Justificativa Técnica](docs/MODELAGEM_E_JUSTIFICATIVA.md)**
 
 ## Executar
 
@@ -8,15 +17,16 @@ Requisitos: Docker Desktop com Docker Compose instalado e em execução. Na raiz
 
 ```sh
 docker compose up
+
 ```
 
 O Compose constrói a imagem da API, inicia o MySQL, espera o banco ficar saudável e executa os scripts SQL de criação e seed na primeira inicialização. Não é necessário instalar Python, criar `.env` ou preparar o banco manualmente.
 
-- API: <http://localhost:8000>
-- Swagger interativo: <http://localhost:8000/docs>
-- OpenAPI JSON: <http://localhost:8000/openapi.json>
-- Health check (inclui conexão ao banco): <http://localhost:8000/health>
-- MySQL no host para clientes como Workbench: `localhost:3307` (dentro do Compose, a API usa `db:3306`)
+* API: [http://localhost:8000](http://localhost:8000)
+* Swagger interativo: [http://localhost:8000/docs](http://localhost:8000/docs)
+* OpenAPI JSON: [http://localhost:8000/openapi.json](http://localhost:8000/openapi.json)
+* Health check (inclui conexão ao banco): [http://localhost:8000/health](http://localhost:8000/health)
+* MySQL no host para clientes como Workbench: `localhost:3307` (dentro do Compose, a API usa `db:3306`)
 
 Para parar os serviços, pressione `Ctrl+C`. Para iniciar em segundo plano, use `docker compose up -d`; para parar, `docker compose down`. Os dados ficam no volume `workhub_mysql_data`. Para apagar o banco e recriar os dados de exemplo do zero, use `docker compose down -v`.
 
@@ -59,6 +69,7 @@ Com `docker compose up` ativo, o script padrão de biblioteca do Python verifica
 
 ```sh
 python tests/concurrency.py
+
 ```
 
 O resultado esperado é uma criação (`201`), nove conflitos (`409`) e uma repetição idempotente (`200`). O script grava duas reservas de demonstração no banco.
@@ -66,3 +77,7 @@ O resultado esperado é uma criação (`201`), nove conflitos (`409`) e uma repe
 ## Scripts do banco
 
 `database/schema.sql` cria as tabelas, índices, constraints e relacionamentos. `database/seed.sql` insere duas unidades, quatro salas, três clientes e reservas com status `REALIZADA`, `AGENDADA` e `CANCELADA`. O container MySQL executa ambos automaticamente na primeira inicialização do volume.
+
+```[cite: 6]
+
+```
