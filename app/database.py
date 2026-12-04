@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "mysql+asyncmy://workhub:workhub_password@127.0.0.1:3307/workhub?charset=utf8mb4",
+    "mysql+aiomysql://workhub:workhub_password@127.0.0.1:3307/workhub?charset=utf8mb4",
 )
 
 engine = create_async_engine(DATABASE_URL, pool_pre_ping=True, echo=False)

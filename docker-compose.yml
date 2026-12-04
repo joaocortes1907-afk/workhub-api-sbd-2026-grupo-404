@@ -23,7 +23,7 @@ services:
   api:
     build: .
     environment:
-      DATABASE_URL: "mysql+asyncmy://${MYSQL_USER:-workhub}:${MYSQL_PASSWORD:-workhub_password}@db:3306/workhub?charset=utf8mb4"
+      DATABASE_URL: "mysql+aiomysql://${MYSQL_USER:-workhub}:${MYSQL_PASSWORD:-workhub_password}@db:3306/workhub?charset=utf8mb4"
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

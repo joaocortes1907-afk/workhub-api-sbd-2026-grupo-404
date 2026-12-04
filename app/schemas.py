@@ -120,8 +120,6 @@ class ReservaCreate(BaseModel):
     def validate_period(self):
         self.data_inicio = mysql_datetime(self.data_inicio)
         self.data_fim = mysql_datetime(self.data_fim)
-        if self.data_fim <= self.data_inicio:
-            raise ValueError("data_fim deve ser posterior a data_inicio")
         return self
 
 

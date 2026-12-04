@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models import Reserva, Sala, StatusReserva, Unidade
+from app.schemas import mysql_datetime
 
 
 router = APIRouter(prefix="/relatorios", tags=["Relatórios"])
@@ -17,6 +18,8 @@ async def relatorio_utilizacao_salas(
     fim: datetime,
     session: AsyncSession = Depends(get_session),
 ):
+    inicio = mysql_datetime(inicio)
+    fim = mysql_datetime(fim)
     if fim <= inicio:
         raise HTTPException(400, "fim deve ser posterior a inicio")
     query = (

@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.models import Reserva, Sala, SituacaoSala, Unidade
-from app.schemas import ReservaOut, SalaCreate, SalaOut, SalaPatch, patch_values
+from app.models import Reserva, Sala, SituacaoSala, StatusReserva, Unidade
+from app.schemas import ReservaOut, SalaCreate, SalaOut, SalaPatch, mysql_datetime, patch_values
 
 
 router = APIRouter(prefix="/salas", tags=["Salas"])
@@ -35,19 +35,29 @@ async def listar_salas_disponiveis(
     capacidade: int | None = Query(default=None, gt=0),
     session: AsyncSession = Depends(get_session),
 ):
+    inicio = mysql_datetime(inicio)
+    fim = mysql_datetime(fim)
     if fim <= inicio:
         raise HTTPException(400, "fim deve ser posterior a inicio")
     conflito = (
         select(Reserva.id)
         .where(
             Reserva.sala_id == Sala.id,
-            Reserva.status.in_(["AGENDADA", "REALIZADA"]),
+            Reserva.status.in_([StatusReserva.AGENDADA, StatusReserva.REALIZADA]),
             Reserva.data_inicio < fim,
             Reserva.data_fim > inicio,
         )
         .exists()
     )
-    query = select(Sala).where(Sala.situacao == SituacaoSala.DISPONIVEL, ~conflito)
+    query = (
+        select(Sala)
+        .join(Unidade, Unidade.id == Sala.unidade_id)
+        .where(
+            Unidade.ativo.is_(True),
+            Sala.situacao == SituacaoSala.DISPONIVEL,
+            ~conflito,
+        )
+    )
     if capacidade is not None:
         query = query.where(Sala.capacidade_maxima >= capacidade)
     return (await session.scalars(query.order_by(Sala.id))).all()
@@ -66,6 +76,8 @@ async def listar_reservas_da_sala(
         raise HTTPException(400, "Informe inicio e fim juntos")
     query = select(Reserva).where(Reserva.sala_id == sala_id)
     if inicio is not None and fim is not None:
+        inicio = mysql_datetime(inicio)
+        fim = mysql_datetime(fim)
         if fim <= inicio:
             raise HTTPException(400, "fim deve ser posterior a inicio")
         query = query.where(Reserva.data_inicio < fim, Reserva.data_fim > inicio)
@@ -93,7 +105,7 @@ async def atualizar_sala(sala_id: int, payload: SalaPatch, session: AsyncSession
         too_large = await session.scalar(
             select(Reserva.id).where(
                 Reserva.sala_id == sala_id,
-                Reserva.status.in_(["AGENDADA", "REALIZADA"]),
+                Reserva.status.in_([StatusReserva.AGENDADA, StatusReserva.REALIZADA]),
                 Reserva.qtd_participantes > capacity,
             ).limit(1)
         )

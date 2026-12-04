@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 node_modules
+.venv
+.venv-review
 __pycache__
 *.py[cod]
 workhub-api-entrega.zip

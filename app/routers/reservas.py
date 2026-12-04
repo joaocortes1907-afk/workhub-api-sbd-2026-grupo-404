@@ -12,8 +12,11 @@ from app.schemas import ReservaCreate, ReservaDetalhe, ReservaOut, ReservaPatch,
 router = APIRouter(prefix="/reservas", tags=["Reservas"])
 
 
-async def reservation_by_key(session: AsyncSession, key: str) -> Reserva | None:
-    return await session.scalar(select(Reserva).where(Reserva.idempotency_key == key))
+async def reservation_by_key(session: AsyncSession, key: str, *, current_read: bool = False) -> Reserva | None:
+    query = select(Reserva).where(Reserva.idempotency_key == key)
+    if current_read:
+        query = query.with_for_update()
+    return await session.scalar(query)
 
 
 @router.post("", response_model=ReservaOut, status_code=status.HTTP_201_CREATED)
@@ -31,21 +34,32 @@ async def criar_reserva(
     if existing:
         response.status_code = status.HTTP_200_OK
         return existing
+    # Encerra a leitura idempotente antes da transação que bloqueará a sala.
+    await session.commit()
 
     try:
-        sala = await session.scalar(select(Sala).where(Sala.id == payload.sala_id).with_for_update())
+        sala = await session.scalar(
+            select(Sala)
+            .options(joinedload(Sala.unidade))
+            .where(Sala.id == payload.sala_id)
+            .with_for_update()
+        )
         if not sala:
             raise HTTPException(404, "Sala não encontrada")
         # Outra chamada com a mesma chave pode ter confirmado enquanto esta aguardava o bloqueio.
-        existing = await reservation_by_key(session, idempotency_key)
+        existing = await reservation_by_key(session, idempotency_key, current_read=True)
         if existing:
             await session.commit()
             response.status_code = status.HTTP_200_OK
             return existing
+        if not sala.unidade.ativo:
+            raise HTTPException(422, "Unidade inativa")
         if sala.situacao != SituacaoSala.DISPONIVEL:
             raise HTTPException(422, "Sala indisponível")
         if not await session.get(Cliente, payload.cliente_id):
             raise HTTPException(404, "Cliente não encontrado")
+        if payload.data_fim <= payload.data_inicio:
+            raise HTTPException(400, "data_fim deve ser posterior a data_inicio")
         if payload.qtd_participantes > sala.capacidade_maxima:
             raise HTTPException(422, "Quantidade de participantes excede a capacidade da sala")
         conflito = await session.scalar(
@@ -54,7 +68,7 @@ async def criar_reserva(
                 Reserva.status.in_([StatusReserva.AGENDADA, StatusReserva.REALIZADA]),
                 Reserva.data_inicio < payload.data_fim,
                 Reserva.data_fim > payload.data_inicio,
-            ).limit(1)
+            ).limit(1).with_for_update()
         )
         if conflito:
             raise HTTPException(409, "A sala já possui reserva nesse período")
@@ -111,24 +125,41 @@ async def obter_reserva(reserva_id: int, session: AsyncSession = Depends(get_ses
 
 @router.patch("/{reserva_id}", response_model=ReservaOut)
 async def atualizar_reserva(reserva_id: int, payload: ReservaPatch, session: AsyncSession = Depends(get_session)):
+    reserva_atual = await session.get(Reserva, reserva_id)
+    if not reserva_atual:
+        raise HTTPException(404, "Reserva não encontrada")
+
+    updates = patch_values(payload)
+    new_room_id = updates.get("sala_id", reserva_atual.sala_id)
+    new_client_id = updates.get("cliente_id", reserva_atual.cliente_id)
+    new_start = updates.get("data_inicio", reserva_atual.data_inicio)
+    new_end = updates.get("data_fim", reserva_atual.data_fim)
+    new_people = updates.get("qtd_participantes", reserva_atual.qtd_participantes)
+    new_status = updates.get("status", reserva_atual.status)
+
+    if new_end <= new_start:
+        raise HTTPException(400, "data_fim deve ser posterior a data_inicio")
+
+    # Bloqueia a Sala antes da Reserva (mesma ordem do POST para evitar deadlock).
+    sala = await session.scalar(
+        select(Sala)
+        .options(joinedload(Sala.unidade))
+        .where(Sala.id == new_room_id)
+        .with_for_update()
+    )
+    if not sala:
+        raise HTTPException(404, "Sala não encontrada")
+
     reserva = await session.get(Reserva, reserva_id, with_for_update=True)
     if not reserva:
         raise HTTPException(404, "Reserva não encontrada")
-    updates = patch_values(payload)
-    new_room_id = updates.get("sala_id", reserva.sala_id)
-    new_client_id = updates.get("cliente_id", reserva.cliente_id)
-    new_start = updates.get("data_inicio", reserva.data_inicio)
-    new_end = updates.get("data_fim", reserva.data_fim)
-    new_people = updates.get("qtd_participantes", reserva.qtd_participantes)
-    new_status = updates.get("status", reserva.status)
-    if new_end <= new_start:
-        raise HTTPException(400, "data_fim deve ser posterior a data_inicio")
-    sala = await session.scalar(select(Sala).where(Sala.id == new_room_id).with_for_update())
-    if not sala:
-        raise HTTPException(404, "Sala não encontrada")
+
     if not await session.get(Cliente, new_client_id):
         raise HTTPException(404, "Cliente não encontrado")
+
     if new_status != StatusReserva.CANCELADA:
+        if not sala.unidade.ativo:
+            raise HTTPException(422, "Unidade inativa")
         if sala.situacao != SituacaoSala.DISPONIVEL:
             raise HTTPException(422, "Sala indisponível")
         if new_people > sala.capacidade_maxima:
@@ -140,12 +171,14 @@ async def atualizar_reserva(reserva_id: int, payload: ReservaPatch, session: Asy
                 Reserva.status.in_([StatusReserva.AGENDADA, StatusReserva.REALIZADA]),
                 Reserva.data_inicio < new_end,
                 Reserva.data_fim > new_start,
-            ).limit(1)
+            ).limit(1).with_for_update()
         )
         if conflito:
             raise HTTPException(409, "A sala já possui reserva nesse período")
+
     for field, value in updates.items():
         setattr(reserva, field, value)
+
     await session.commit()
     await session.refresh(reserva)
     return reserva
