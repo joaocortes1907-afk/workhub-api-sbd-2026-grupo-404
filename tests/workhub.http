@@ -1,18 +1,18 @@
-@baseUrl = http://localhost:3000
+@baseUrl = http://localhost:8000
 
-### 1. Verificar se a API está ativa
+### 1. API e conexão com MySQL
 GET {{baseUrl}}/health
 
-### 2. Listar unidades e confirmar acesso ao banco
+### 2. Unidades cadastradas
 GET {{baseUrl}}/unidades
 
-### 3. Listar salas
+### 3. Salas cadastradas
 GET {{baseUrl}}/salas
 
-### 4. Consultar salas disponíveis no período
+### 4. Salas livres para o período
 GET {{baseUrl}}/salas/disponiveis?inicio=2032-06-15%2014:00:00&fim=2032-06-15%2015:30:00&capacidade=2
 
-### 5. Criar reserva (repetições usam a mesma chave idempotente)
+### 5. Criar reserva idempotente
 POST {{baseUrl}}/reservas
 Content-Type: application/json
 Idempotency-Key: ide-demo-grupo-404-reserva-01

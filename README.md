@@ -1,60 +1,68 @@
 # WorkHub API
 
-API REST para gerenciamento de unidades, salas, clientes e reservas de salas de coworking. Implementada em Node.js, Express e MySQL 8+ com `mysql2/promise`.
+API de reservas de salas de coworking, desenvolvida como atividade acadêmica de Banco de Dados I com **FastAPI** e **MySQL 8.4**.
 
-## Contexto acadêmico
+## Executar
 
-Este projeto foi desenvolvido como atividade da disciplina de Banco de Dados I. A API aplica conceitos de modelagem relacional, integridade referencial, transações, controle de concorrência e idempotência em um sistema de reservas de salas.
-
-## Requisitos
-
-- Node.js 18 ou superior
-- MySQL 8.0.16 ou superior (para aplicação efetiva das constraints `CHECK`)
-
-## Configuração
-
-1. Crie o schema e carregue os dados iniciais:
-
-   ```sh
-   mysql -u root -p < database/schema.sql
-   mysql -u root -p < database/seed.sql
-   ```
-
-2. Copie `.env.example` para `.env` e ajuste as credenciais do banco.
-3. Instale e inicie:
-
-   ```sh
-   npm install
-   npm start
-   ```
-
-A API escuta em `http://localhost:3000` por padrão. `GET /health` verifica se o processo está ativo.
-
-## Endpoints
-
-| Método | Caminho | Descrição |
-| --- | --- | --- |
-| POST, GET | `/unidades` | Cria/lista unidades |
-| POST, GET | `/salas` | Cria/lista salas |
-| GET | `/salas/disponiveis?inicio=...&fim=...&capacidade=...` | Lista salas disponíveis no período |
-| GET | `/salas/:id/reservas?inicio=...&fim=...` | Lista reservas de uma sala; período opcional |
-| POST, GET | `/clientes` | Cria/lista clientes |
-| GET | `/clientes/:id/reservas` | Lista reservas do cliente |
-| POST | `/reservas` | Cria reserva; exige `Idempotency-Key` |
-| PATCH | `/reservas/:id/cancelar` | Cancela reserva agendada |
-| GET | `/reservas/:id` | Detalhes da reserva com sala, unidade e cliente |
-| GET | `/relatorios/utilizacao-salas?inicio=...&fim=...` | Contagem de reservas realizadas por sala |
-
-Datas devem ser informadas em formato compatível com MySQL `DATETIME`, por exemplo `2030-06-15 14:00:00`. `POST /reservas` retorna `201` para uma nova reserva, `200` para repetição da mesma chave idempotente, `409` para conflito de horário, `422` para sala indisponível ou capacidade excedida, e `404` quando sala/cliente não existe.
-
-O serviço serializa criações por sala usando `SELECT ... FOR UPDATE` dentro de transação. Reservas `AGENDADA` e `REALIZADA` bloqueiam períodos sobrepostos; reservas canceladas não bloqueiam disponibilidade.
-
-## Teste de concorrência
-
-Com MySQL e API em execução e uma sala disponível sem reservas no próximo horário gerado:
+Requisitos: Docker Desktop com Docker Compose instalado e em execução. Na raiz do repositório, rode:
 
 ```sh
-npm run test:concurrency
+docker compose up
 ```
 
-O script envia 10 criações concorrentes para a mesma sala/período e exige uma resposta `201` e nove `409`. Depois verifica o reenvio da mesma `Idempotency-Key` (`200`, mesma reserva). Configure `API_BASE_URL`, `TEST_SALA_ID` e `TEST_CLIENTE_ID` para outro ambiente/dados.
+O Compose constrói a imagem da API, inicia o MySQL, espera o banco ficar saudável e executa os scripts SQL de criação e seed na primeira inicialização. Não é necessário instalar Python, criar `.env` ou preparar o banco manualmente.
+
+- API: <http://localhost:8000>
+- Swagger interativo: <http://localhost:8000/docs>
+- OpenAPI JSON: <http://localhost:8000/openapi.json>
+- Health check (inclui conexão ao banco): <http://localhost:8000/health>
+- MySQL no host para clientes como Workbench: `localhost:3307` (dentro do Compose, a API usa `db:3306`)
+
+Para parar os serviços, pressione `Ctrl+C`. Para iniciar em segundo plano, use `docker compose up -d`; para parar, `docker compose down`. Os dados ficam no volume `workhub_mysql_data`. Para apagar o banco e recriar os dados de exemplo do zero, use `docker compose down -v`.
+
+As credenciais do Compose são valores locais de demonstração e podem ser alteradas no `docker-compose.yml` antes de subir os serviços. Não use esses valores em produção.
+
+## Rotas
+
+As respostas de erro usam `detail`; recursos com referências ainda existentes não podem ser excluídos e retornam `409`.
+
+| Método | Caminho | Ação |
+| --- | --- | --- |
+| GET | `/health` | Confere API e banco |
+| POST, GET | `/unidades` | Cadastra e lista unidades |
+| GET, PATCH, DELETE | `/unidades/{id}` | Consulta, atualiza ou exclui unidade |
+| POST, GET | `/salas` | Cadastra e lista salas |
+| GET | `/salas/disponiveis?inicio=...&fim=...&capacidade=...` | Consulta salas livres no período |
+| GET | `/salas/{id}` | Consulta sala |
+| PATCH, DELETE | `/salas/{id}` | Atualiza ou exclui sala |
+| GET | `/salas/{id}/reservas?inicio=...&fim=...` | Lista reservas da sala; período opcional |
+| POST, GET | `/clientes` | Cadastra e lista clientes |
+| GET | `/clientes/{id}` | Consulta cliente |
+| PATCH, DELETE | `/clientes/{id}` | Atualiza ou exclui cliente |
+| GET | `/clientes/{id}/reservas` | Lista reservas do cliente |
+| POST, GET | `/reservas` | Cria reserva (exige `Idempotency-Key`) e lista reservas |
+| GET | `/reservas/{id}` | Consulta detalhes com sala, unidade e cliente |
+| PATCH | `/reservas/{id}` | Atualiza dados da reserva |
+| PATCH | `/reservas/{id}/cancelar` | Cancela reserva agendada |
+| DELETE | `/reservas/{id}` | Exclui reserva |
+| GET | `/relatorios/utilizacao-salas?inicio=...&fim=...` | Relatório de reservas realizadas por sala |
+
+Reservas `AGENDADA` e `REALIZADA` bloqueiam períodos sobrepostos. A criação usa uma transação com bloqueio pessimista da sala, valida capacidade e idempotência. Repetir a mesma chave retorna a reserva existente com `200`; uma nova reserva é criada com `201`.
+
+## Collection do Insomnia
+
+Importe `insomnia/WorkHub_Insomnia_Collection.json` no Insomnia. A collection contém as rotas da API organizadas por recurso e usa `http://localhost:8000` como base. Para executar o POST de reserva, envie o header `Idempotency-Key`. Também há cinco chamadas de demonstração compatíveis com a extensão REST Client do VS Code em `tests/workhub.http`.
+
+## Concorrência
+
+Com `docker compose up` ativo, o script padrão de biblioteca do Python verifica dez criações simultâneas para a mesma sala e horário:
+
+```sh
+python tests/concurrency.py
+```
+
+O resultado esperado é uma criação (`201`), nove conflitos (`409`) e uma repetição idempotente (`200`). O script grava duas reservas de demonstração no banco.
+
+## Scripts do banco
+
+`database/schema.sql` cria as tabelas, índices, constraints e relacionamentos. `database/seed.sql` insere duas unidades, quatro salas, três clientes e reservas com status `REALIZADA`, `AGENDADA` e `CANCELADA`. O container MySQL executa ambos automaticamente na primeira inicialização do volume.
