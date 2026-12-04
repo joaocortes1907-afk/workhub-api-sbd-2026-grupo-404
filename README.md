@@ -1,5 +1,3 @@
-Aqui está o conteúdo completo do novo `README.md` pronto para você substituir no seu repositório. Todas as informações, instruções e tabelas originais foram mantidas intactas, com a adição apenas da seção apontando para o documento `docs/MODELAGEM_E_JUSTIFICATIVA.md`:
-
 ```markdown
 # WorkHub API
 
